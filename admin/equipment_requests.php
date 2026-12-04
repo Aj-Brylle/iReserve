@@ -169,24 +169,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     // Send SMS notification if reservation approved (ONLY ONCE per batch)
                     if (!$sms_sent && !empty($res['contact_number'])) {
                         if ($new_status === 'Approved') {
-                            $b_date = $res['borrow_date'] ? date('M d h:i A', strtotime($res['borrow_date'])) : 'k/a';
+                            $approver_name = 'Administrator';
+                            if (is_staff() && !empty($_SESSION['staff_name'])) {
+                                $approver_name = trim((string)$_SESSION['staff_name']);
+                            } elseif (!empty($_SESSION['admin_id'])) {
+                                $aStmt = $pdo->prepare('SELECT name FROM admins WHERE id = ? LIMIT 1');
+                                $aStmt->execute([(int)$_SESSION['admin_id']]);
+                                $aName = $aStmt->fetchColumn();
+                                if ($aName) {
+                                    $approver_name = trim((string)$aName);
+                                }
+                            }
+                            $b_date = $res['borrow_date'] ? date('M d h:i A', strtotime($res['borrow_date'])) : 'n/a';
                             $r_date = $res['return_date'] ? date('M d h:i A', strtotime($res['return_date'])) : 'n/a';
-                            $msg = "iReserve [#$req_id]: Your request is APPROVED. Pick-up: $b_date. Return: $r_date. Please visit the office to claim.";
-                            send_sms($res['contact_number'], $msg);
-                            $sms_sent = true;
+                            $msg = "iReserve [#$req_id]: Your request is APPROVED by $approver_name. Pick-up: $b_date. Return: $r_date. Please visit the office to claim.";
+                            $sms_sent = send_sms($res['contact_number'], $msg);
                         } elseif ($new_status === 'Borrowed') {
                             $r_date = $res['return_date'] ? date('M d, h:i A', strtotime($res['return_date'])) : 'n/a';
                             $msg = "iReserve [#$req_id]: Equipment RELEASED. Expected return: $r_date. Please keep items secure.";
-                            send_sms($res['contact_number'], $msg);
-                            $sms_sent = true;
+                            $sms_sent = send_sms($res['contact_number'], $msg);
                         } elseif ($new_status === 'Returned') {
                             $msg = "iReserve [#$req_id]: Equipment RETURNED successfully. Thank you for your cooperation.";
-                            send_sms($res['contact_number'], $msg);
-                            $sms_sent = true;
+                            $sms_sent = send_sms($res['contact_number'], $msg);
+                        } elseif ($new_status === 'Rejected') {
+                            $msg = "iReserve [#$req_id]: Your reservation request was DISAPPROVED. Please check the portal or contact the barangay office.";
+                            $sms_sent = send_sms($res['contact_number'], $msg);
                         } elseif ($new_status === 'Damaged') {
                             $msg = "iReserve URGENT [#$req_id]: Equipment returned with DAMAGE. Please visit the office to discuss repair/replacement fees.";
-                            send_sms($res['contact_number'], $msg);
-                            $sms_sent = true;
+                            $sms_sent = send_sms($res['contact_number'], $msg);
                         }
                     }
                 }

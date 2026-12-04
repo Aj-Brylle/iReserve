@@ -28,28 +28,38 @@ function send_sms($phone, $message) {
     if (empty($phone)) return false;
 
     // Basic cleaning: remove non-digits
-    $phone = preg_replace('/\D/', '', $phone);
-    
-    // Auto-format for PH if starts with 0 (e.g. 0917 -> 63917)
-    if (strpos($phone, '0') === 0) {
-        $phone = '63' . substr($phone, 1);
+    $digits = preg_replace('/\D/', '', (string)$phone);
+
+    // Normalize Philippine mobile numbers to +639XXXXXXXXX
+    if (strpos($digits, '0063') === 0) {
+        $digits = substr($digits, 2);
+    } elseif (strpos($digits, '0') === 0) {
+        $digits = '63' . substr($digits, 1);
+    } elseif (strlen($digits) === 10 && strpos($digits, '9') === 0) {
+        $digits = '63' . $digits;
     }
 
-    // Ensure + prefix for international format (UniSMS requirement)
-    if (strpos($phone, '+') !== 0) {
-        $phone = '+' . $phone;
+    if (strlen($digits) < 10) {
+        error_log("SMS Error: Invalid phone number format ($phone).");
+        return false;
     }
 
-    $api_key = get_env('SMS_API_KEY');
-    $api_url = get_env('SMS_API_URL', 'https://unismsapi.com/api/sms');
+    $phone = '+' . $digits;
 
-    if (!$api_key || !$api_url) {
+    $api_key = trim((string)get_env('SMS_API_KEY', ''));
+    $api_url = trim((string)get_env('SMS_API_URL', 'https://unismsapi.com/api/sms'));
+
+    if ($api_key === '' || $api_url === '') {
         error_log("SMS Error: SMS_API_KEY or SMS_API_URL missing.");
         return false;
     }
 
-    $sender_id = get_env('SMS_SENDER_ID', 'iReserve');
-$payload = json_encode([
+    $sender_id = trim((string)get_env('SMS_SENDER_ID', 'Unisoft'));
+    if ($sender_id === '') {
+        $sender_id = 'Unisoft';
+    }
+
+    $payload = json_encode([
         'recipient' => $phone,
         'content' => $message,
         'sender_id' => $sender_id
